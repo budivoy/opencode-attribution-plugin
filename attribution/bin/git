@@ -1,0 +1,57 @@
+#!/bin/sh
+
+if [ -z "$OPENCODE_SESSION_ID" ]; then
+  exec "$OPENCODE_ATTRIBUTION_GIT" "$@"
+fi
+
+set -f
+nl='
+'
+n=$#
+state=global
+end=
+while [ -z "$end" ]; do
+  if [ "$n" -eq 0 ]; then
+    end=1
+    arg=
+  else
+    arg=$1
+    shift
+    n=$((n - 1))
+  fi
+  case $state in
+    value) state=global ;;
+    global)
+      case $arg in
+        -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env)
+          state=value
+          ;;
+        -*) ;;
+        commit)
+          state=commit
+          IFS=$nl
+          for t in $OPENCODE_ATTRIBUTION_TRAILERS; do
+            k=${t%%:*}
+            set -- "$@" -c "trailer.$k.where=end" -c "trailer.$k.ifmissing=add" \
+              -c "trailer.$k.ifexists=addIfDifferent"
+          done
+          unset IFS
+          ;;
+        *) state=done ;;
+      esac
+      ;;
+    commit)
+      if [ -n "$end" ] || [ "$arg" = -- ] || [ "$arg" = --end-of-options ]; then
+        state=done
+        IFS=$nl
+        for t in $OPENCODE_ATTRIBUTION_TRAILERS; do
+          set -- "$@" --trailer "$t"
+        done
+        unset IFS
+      fi
+      ;;
+  esac
+  [ -n "$end" ] || set -- "$@" "$arg"
+done
+
+exec "$OPENCODE_ATTRIBUTION_GIT" "$@"
